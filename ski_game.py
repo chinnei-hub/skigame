@@ -25,28 +25,49 @@ def get_key():
 def start_game():
     return {"player_x": WIDTH // 2, "direction": 1, "distance": 0,
             "speed": START_INTERVAL, "alive": True, "running": False,
-            "field": [" " * WIDTH for _ in range(HEIGHT)], "score": 0, "bullets": [], "shoot_timer": 0}
+            "field": [" " * WIDTH for _ in range(HEIGHT)], "score": 0, "bullets": [], "shoot_timer": 0,"shoot_interval": 3,
+"bullet_count": 1,
+"shield": False,}
 
 
 def make_row(distance):
-    """障害物のある新しい行を作る。A=木、*=崖。"""
     row = [" "] * WIDTH
     chance = min(0.36, 0.10 + distance / 800)
+
     if random.random() < chance:
         row[random.randrange(WIDTH)] = random.choice(("A", "A", "*"))
+
     if random.random() < chance / 3:
         pos = random.randrange(WIDTH)
         if row[pos] == " ":
             row[pos] = "A"
+
+    # 隨機生成寶箱
+    if random.random() < 0.03:
+        empty = []
+
+        for i in range(WIDTH):
+            if row[i] == " ":
+                empty.append(i)
+
+        if empty:
+            row[random.choice(empty)] = "C"
+
     return "".join(row)
 
 def shoot(game):
-    """発射子弾"""
     if game["running"] and game["alive"]:
-        game["bullets"].append({
-            "x": game["player_x"],
-            "y": HEIGHT - 2
-        })
+        count = game["bullet_count"]
+
+        for i in range(count):
+            offset = i - count // 2
+            x = game["player_x"] + offset
+
+            if 0 <= x < WIDTH:
+                game["bullets"].append({
+                    "x": x,
+                    "y": HEIGHT - 2
+                })
 
 def update_bullets(game):
     remaining = []
@@ -76,30 +97,88 @@ def update_bullets(game):
 
     game["bullets"] = remaining
 
+
 def update_game(game):
     if not game["running"] or not game["alive"]:
         return
-    # プレイヤーは左右どちらかへ滑り続ける。方向を切り替えて回避する。
+
+    # 玩家移動
     nx = game["player_x"] + game["direction"]
+
     if nx < 0 or nx >= WIDTH:
         game["alive"] = False
         return
+
     game["player_x"] = nx
+
+    # 更新地形
     game["field"].pop()
     game["field"].insert(0, make_row(game["distance"]))
+
+    # 撿取寶箱
+    x = game["player_x"]
+    y = HEIGHT - 1
+
+    if game["field"][y][x] == "C":
+        row = list(game["field"][y])
+        row[x] = " "
+        game["field"][y] = "".join(row)
+
+        rewards = ["speed", "bullet"]
+
+        if not game["shield"]:
+            rewards.append("shield")
+
+        reward = random.choice(rewards)
+
+        if reward == "speed":
+            game["shoot_interval"] = max(
+                1, game["shoot_interval"] - 1
+            )
+            print("射擊速度提升！")
+
+        elif reward == "bullet":
+            game["bullet_count"] += 1
+            print("彈丸數量增加！")
+
+        elif reward == "shield":
+            game["shield"] = True
+            print("獲得一次性護盾！")
+
+    # 更新子彈
     update_bullets(game)
+
+    # 自動射擊
     game["shoot_timer"] += 1
 
-    if game["shoot_timer"] >= 3:
+    if game["shoot_timer"] >= game["shoot_interval"]:
         shoot(game)
         game["shoot_timer"] = 0
-    game["shoot_timer"] += 1
 
+    # 更新距離與分數
     game["distance"] += 1
     game["score"] = game["distance"] * 10
-    game["speed"] = max(MIN_INTERVAL, START_INTERVAL - game["distance"] * 0.001)
-    if game["field"][HEIGHT - 1][game["player_x"]] != " ":
-        game["alive"] = False
+
+    # 加速
+    game["speed"] = max(
+        MIN_INTERVAL,
+        START_INTERVAL - game["distance"] * 0.001
+    )
+
+    # 碰撞判定
+    cell = game["field"][HEIGHT - 1][game["player_x"]]
+
+    if cell in ("A", "*"):
+        if game["shield"]:
+            game["shield"] = False
+
+            row = list(game["field"][HEIGHT - 1])
+            row[game["player_x"]] = " "
+            game["field"][HEIGHT - 1] = "".join(row)
+
+        else:
+            game["alive"] = False
+
     
 
 def draw_game(game):
@@ -121,6 +200,11 @@ def draw_game(game):
     print(status.ljust(WIDTH + 22))
     print("← →:方向変更  J:発射  Space:開始/停止  R:再開  Q:終了".ljust(WIDTH + 22))
     sys.stdout.flush()
+    print(
+    f"射擊間隔: {game['shoot_interval']} "
+    f"彈丸數: {game['bullet_count']} "
+    f"護盾: {'有' if game['shield'] else '無'}"
+)
 
 
 def main():
