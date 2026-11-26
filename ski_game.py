@@ -25,7 +25,7 @@ def get_key():
 def start_game():
     return {"player_x": WIDTH // 2, "direction": 1, "distance": 0,
             "speed": START_INTERVAL, "alive": True, "running": False,
-            "field": [" " * WIDTH for _ in range(HEIGHT)], "score": 0}
+            "field": [" " * WIDTH for _ in range(HEIGHT)], "score": 0, "bullets": []}
 
 
 def make_row(distance):
@@ -40,6 +40,35 @@ def make_row(distance):
             row[pos] = "A"
     return "".join(row)
 
+def shoot(game):
+    """発射子弾"""
+    if game["running"] and game["alive"]:
+        game["bullets"].append({
+            "x": game["player_x"],
+            "y": HEIGHT - 2
+        })
+
+def update_bullets(game):
+    remaining = []
+
+    for bullet in game["bullets"]:
+        bullet["y"] -= 1
+
+        x = bullet["x"]
+        y = bullet["y"]
+
+        if y < 0:
+            continue
+
+        if game["field"][y][x] != " ":
+            row = list(game["field"][y])
+            row[x] = " "
+            game["field"][y] = "".join(row)
+            continue
+
+        remaining.append(bullet)
+
+    game["bullets"] = remaining
 
 def update_game(game):
     if not game["running"] or not game["alive"]:
@@ -52,6 +81,7 @@ def update_game(game):
     game["player_x"] = nx
     game["field"].pop()
     game["field"].insert(0, make_row(game["distance"]))
+    update_bullets(game)
     game["distance"] += 1
     game["score"] = game["distance"] * 10
     game["speed"] = max(MIN_INTERVAL, START_INTERVAL - game["distance"] * 0.001)
@@ -65,6 +95,9 @@ def draw_game(game):
     print("=== ASCII SKI ===".ljust(WIDTH + 2))
     for y in range(HEIGHT):
         line = list(game["field"][y])
+        for bullet in game["bullets"]:
+            if bullet["y"] == y:
+                line[bullet["x"]] = "^"
         if y == HEIGHT - 1:
             line[game["player_x"]] = "O" if game["alive"] else "X"
         print("|" + "".join(line) + "|")
@@ -73,7 +106,7 @@ def draw_game(game):
     status = ("ゲームオーバー [R]でリスタート" if not game["alive"]
               else "滑走中" if game["running"] else "[Space]でスタート")
     print(status.ljust(WIDTH + 22))
-    print("← →: 方向変更  Space: 開始/停止  R: 再開  Q: 終了".ljust(WIDTH + 22))
+    print("← →:方向変更  J:発射  Space:開始/停止  R:再開  Q:終了".ljust(WIDTH + 22))
     sys.stdout.flush()
 
 
@@ -99,6 +132,8 @@ def main():
                 game["direction"] = -1
             elif key in ("right", "d"):
                 game["direction"] = 1
+            elif key == "j":
+                shoot(game)
             if game["running"]:
                 update_game(game)
             draw_game(game)
