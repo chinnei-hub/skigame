@@ -25,7 +25,7 @@ def get_key():
 def start_game():
     return {"player_x": WIDTH // 2, "direction": 1, "distance": 0,
             "speed": START_INTERVAL, "alive": True, "running": False,
-            "field": [" " * WIDTH for _ in range(HEIGHT)], "score": 0, "bullets": []}
+            "field": [" " * WIDTH for _ in range(HEIGHT)], "score": 0, "bullets": [], "shoot_timer": 0}
 
 
 def make_row(distance):
@@ -60,10 +60,16 @@ def update_bullets(game):
         if y < 0:
             continue
 
-        if game["field"][y][x] != " ":
-            row = list(game["field"][y])
-            row[x] = " "
-            game["field"][y] = "".join(row)
+        hit = False
+
+        for check_x in range(max(0, x - 1), min(WIDTH, x + 2)):
+            if game["field"][y][check_x] != " ":
+                row = list(game["field"][y])
+                row[check_x] = " "
+                game["field"][y] = "".join(row)
+                hit = True
+
+        if hit:
             continue
 
         remaining.append(bullet)
@@ -82,12 +88,19 @@ def update_game(game):
     game["field"].pop()
     game["field"].insert(0, make_row(game["distance"]))
     update_bullets(game)
+    game["shoot_timer"] += 1
+
+    if game["shoot_timer"] >= 3:
+        shoot(game)
+        game["shoot_timer"] = 0
+    game["shoot_timer"] += 1
+
     game["distance"] += 1
     game["score"] = game["distance"] * 10
     game["speed"] = max(MIN_INTERVAL, START_INTERVAL - game["distance"] * 0.001)
     if game["field"][HEIGHT - 1][game["player_x"]] != " ":
         game["alive"] = False
-
+    
 
 def draw_game(game):
     # ANSIのカーソル移動で画面を上書きする。Windows Terminal/VS Code推奨。
