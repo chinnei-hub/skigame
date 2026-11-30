@@ -8,7 +8,11 @@ WIDTH = 29
 HEIGHT = 16
 START_INTERVAL = 0.32
 MIN_INTERVAL = 0.085
-
+DIFFICULTIES = {
+    "1": {"name": "簡単", "obstacle": 0.7, "speed": 0.8},
+    "2": {"name": "普通", "obstacle": 1.0, "speed": 1.0},
+    "3": {"name": "難しい", "obstacle": 1.4, "speed": 1.2}
+}
 
 def get_key():
     """Windowsの非ブロッキングキー入力。通常のターミナルで動作させる。"""
@@ -23,21 +27,35 @@ def get_key():
 
 
 def start_game():
+    print("難易度を選択してください")
+    print("1: 簡単  2: 普通  3: 難しい")
+
+    choice = input("選択: ")
+
+    if choice not in DIFFICULTIES:
+        choice = "2"
+
+    difficulty = DIFFICULTIES[choice]
     return {"player_x": WIDTH // 2, "direction": 1, "distance": 0,
             "speed": START_INTERVAL, "alive": True, "running": False,
             "field": [" " * WIDTH for _ in range(HEIGHT)], "score": 0, "bullets": [], "shoot_timer": 0,"shoot_interval": 3,
 "bullet_count": 1,
-"shield": False,}
+"shield": False,
+"difficulty": difficulty,}
 
 
-def make_row(distance):
+def make_row(distance, difficulty):
     row = [" "] * WIDTH
-    chance = min(0.36, 0.10 + distance / 800)
+
+    chance = min(
+        0.65,
+        (0.10 + distance / 800) * difficulty["obstacle"]
+    )
 
     if random.random() < chance:
         row[random.randrange(WIDTH)] = random.choice(("A", "A", "*"))
 
-    if random.random() < chance / 3:
+    if random.random() < chance:
         pos = random.randrange(WIDTH)
         if row[pos] == " ":
             row[pos] = "A"
@@ -84,7 +102,7 @@ def update_bullets(game):
         hit = False
 
         for check_x in range(max(0, x - 1), min(WIDTH, x + 2)):
-            if game["field"][y][check_x] != " ":
+            if game["field"][y][check_x] in ("A", "*"):
                 row = list(game["field"][y])
                 row[check_x] = " "
                 game["field"][y] = "".join(row)
@@ -113,7 +131,10 @@ def update_game(game):
 
     # 更新地形
     game["field"].pop()
-    game["field"].insert(0, make_row(game["distance"]))
+    game["field"].insert(
+    0,
+    make_row(game["distance"], game["difficulty"])
+)
 
     # 撿取寶箱
     x = game["player_x"]
@@ -124,7 +145,7 @@ def update_game(game):
         row[x] = " "
         game["field"][y] = "".join(row)
 
-        rewards = ["speed", "bullet"]
+        rewards = ["speed", "bullet", "clear", "bonus"]
 
         if not game["shield"]:
             rewards.append("shield")
@@ -145,6 +166,15 @@ def update_game(game):
             game["shield"] = True
             print("獲得一次性護盾！")
 
+        elif reward == "clear":
+            game["field"] = [" " * WIDTH for _ in range(HEIGHT)]
+            print("障害物をすべて除去！")
+
+        elif reward == "bonus":
+            game["distance"] += 1
+            game["score"] += 10
+            print("ボーナススコア +500！")
+
     # 更新子彈
     update_bullets(game)
 
@@ -161,9 +191,10 @@ def update_game(game):
 
     # 加速
     game["speed"] = max(
-        MIN_INTERVAL,
-        START_INTERVAL - game["distance"] * 0.001
-    )
+    MIN_INTERVAL / game["difficulty"]["speed"],
+    (START_INTERVAL - game["distance"] * 0.001)
+    / game["difficulty"]["speed"]
+)
 
     # 碰撞判定
     cell = game["field"][HEIGHT - 1][game["player_x"]]
